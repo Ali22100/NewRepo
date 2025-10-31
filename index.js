@@ -1,97 +1,87 @@
 import express from "express";
 import mongoose from "mongoose";
-import { User } from "./model/userSchema.js";
+import bcrypt from "bcryptjs";
+import { userModel } from "./model/userSchema.js";
 
 const app = express();
-const PORT = 5000;
-
 app.use(express.json());
 
-// -----------------------------------
 // MongoDB Connection
-// -----------------------------------
 const MONGODB_URI = "mongodb+srv://todo:todo@cluster0.qnzvjav.mongodb.net/";
 
 mongoose
-  .connect(MONGODB_URI, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-  })
-  .then(() => console.log("✅ MongoDB connected successfully"))
-  .catch((err) => console.error("❌ MongoDB connection error:", err));
+  .connect(MONGODB_URI)
+  .then(() => console.log("✅ MongoDB Connected"))
+  .catch((err) => console.log("❌ MongoDB Error:", err));
 
-// -----------------------------------
-// SIGNUP API
-// -----------------------------------
-app.post("api/signup", async (req, res) => {
+// Default route
+app.get("/", (req, res) => {
+  res.json({ message: "Server is running successfully ✅" });
+});
+
+// Signup API
+app.post("/api/signup", async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const { firstName, lastName, email, password } = req.body;
 
-    if (!name || !email || !password) {
-      return res.status(400).json({ message: "All fields are required!" });
+    if (!firstName || !lastName || !email || !password) {
+      return res.status(400).json({
+        message: "Required fields are missing",
+        status: false,
+      });
     }
 
-    // check if user already exists
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
-      return res.status(400).json({ message: "User already exists!" });
-    }
+    const hashedPassword = await bcrypt.hash(password, 10);
 
-    // create new user
-    const newUser = await User.create({ name, email, password });
-
-    res.status(201).json({
-      message: "Signup successful!",
-      user: {
-        id: newUser._id,
-        name: newUser.name,
-        email: newUser.email,
-      },
+    const newUser = await userModel.create({
+      firstName,
+      lastName,
+      email,
+      password: hashedPassword,
     });
-  } catch (error) {
-    res.status(500).json({ message: "Server error", error: error.message });
+
+    res.status(200).json({
+      message: "User created successfully ✅",
+      user: newUser,
+    });
+  } catch (err) {
+    res.status(500).json({
+      message: "Internal server error",
+      error: err.message,
+    });
   }
 });
 
-// -----------------------------------
-// LOGIN API
-// -----------------------------------
+// Login API
 app.post("/api/login", async (req, res) => {
   try {
     const { email, password } = req.body;
 
     if (!email || !password) {
-      return res.status(400).json({ message: "Email and password required!" });
+      return res.status(400).json({
+        message: "Email and Password are required",
+        status: false,
+      });
     }
 
-    const user = await User.findOne({ email });
-    if (!user || user.password !== password) {
-      return res.status(401).json({ message: "Invalid email or password!" });
+    const user = await userModel.findOne({ email });
+    if (!user) {
+      return res.status(401).json({ message: "Invalid credentials ❌" });
     }
 
-    res.json({
-      message: "Login successful!",
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-      },
+    const isPasswordValid = await bcrypt.compare(password, user.password);
+    if (!isPasswordValid) {
+      return res.status(401).json({ message: "Invalid credentials ❌" });
+    }
+
+    res.status(200).json({ message: "Login successful ✅" });
+  } catch (err) {
+    res.status(500).json({
+      message: "Internal server error",
+      error: err.message,
     });
-  } catch (error) {
-    res.status(500).json({ message: "Server error", error: error.message });
   }
 });
 
-// -----------------------------------
-// ROOT ROUTE
-// -----------------------------------
-app.get("/", (req, res) => {
-  res.json({
-    message: "Server started successfully 🚀",
-  });
-});
-
-// -----------------------------------
-// START SERVER
-// -----------------------------------
-app.listen(PORT, () => console.log(`🚀 Server running at http://localhost:${PORT}`));
+// 👇 Important: No app.listen() for Vercel
+export default app;
